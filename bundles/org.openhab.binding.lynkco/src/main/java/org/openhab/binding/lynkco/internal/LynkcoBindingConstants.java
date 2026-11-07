@@ -140,6 +140,7 @@ public class LynkcoBindingConstants {
     public static final String CHARGING_LEVEL = "charging-level";
     public static final String CHARGING_RANGE = "range";
     public static final String CHARGING_TIME = "time-to-full";
+    public static final String CHARGING_STATUS = "status";
     public static final String CHARGER_STATE = "charger-state";
     public static final String CHARGER_CONNECTION_STATUS = "charger-connection-status";
     public static final String POWER_MODE = "power-mode";

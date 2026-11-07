@@ -166,9 +166,10 @@ The vehicle thing requires:
 | range                     | Number:Length        | Estimated driving range on battery    |
 | time-to-full              | Number:Time          | Time remaining until fully charged    |
 | charging-power            | Number:Power         | Current charging power (kW); 0 when not charging (Gateway) |
+| status                    | String               | Raw charging status reported by the gateway (Gateway) |
 | avg-consumption           | Number               | Average power consumption reported by the vehicle (Gateway) |
 | energy-kwh                | Number:Energy        | Stored battery energy (capacity × state of charge) (Gateway) |
-| start-stop-status         | String               | Charge start/stop status (Gateway)    |
+| start-stop-status         | String               | Available charge action: START while idle, STOP while charging (Gateway) |
 | schedule-enabled          | Switch               | Whether a scheduled charge is enabled (Gateway) |
 | charger-connection-status | String               | Charger connection status             |
 | charger-state             | String               | Current charging state                |

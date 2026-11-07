@@ -17,6 +17,8 @@ import static org.openhab.binding.lynkco.internal.LynkcoBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.lynkco.internal.dto.LynkcoDTO.Evs.ChargerStatusData.ChargerConnectionStatus;
+import org.openhab.binding.lynkco.internal.dto.LynkcoDTO.Evs.ChargerStatusData.ChargerState;
 
 /**
  * Tests gateway request signing paths.
@@ -58,5 +60,49 @@ public class GatewayPlatformTest {
         String url = GATEWAY_IAM_BASE + "/validate-session";
 
         assertEquals("/mobile-app/iamservice/v1/validate-session", GatewayPlatform.signaturePath(url));
+    }
+
+    @Test
+    public void chargingStatusMapsToConnectionWithoutSubstringGuessing() {
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITH_POWER,
+                GatewayPlatform.chargerConnectionStatus("CHARGING"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITH_POWER,
+                GatewayPlatform.chargerConnectionStatus("FAST_CHARGING"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITH_POWER,
+                GatewayPlatform.chargerConnectionStatus("OUTPUTTING"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITHOUT_POWER,
+                GatewayPlatform.chargerConnectionStatus("CONNECTED_WITHOUT_POWER"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITHOUT_POWER,
+                GatewayPlatform.chargerConnectionStatus("FULLY_CHARGED"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_POWER_AVAILABLE_BUT_NOT_ACTIVATED,
+                GatewayPlatform.chargerConnectionStatus("POWER_AVAILABLE_BUT_NOT_ACTIVATED"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_POWER_AVAILABLE_BUT_NOT_ACTIVATED,
+                GatewayPlatform.chargerConnectionStatus("READY_TO_CHARGE"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_DISCONNECTED,
+                GatewayPlatform.chargerConnectionStatus("DISCONNECTED"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_FAULT,
+                GatewayPlatform.chargerConnectionStatus("ERROR"));
+        assertEquals(ChargerConnectionStatus.CHARGER_CONNECTION_UNSPECIFIED,
+                GatewayPlatform.chargerConnectionStatus("NEW_FUTURE_STATE"));
+    }
+
+    @Test
+    public void chargingStatusMapsToOperationalState() {
+        assertEquals(ChargerState.CHARGER_STATE_CHARGN, GatewayPlatform.chargerState("CHARGING"));
+        assertEquals(ChargerState.CHARGER_STATE_CHARGN, GatewayPlatform.chargerState("FAST_CHARGING"));
+        assertEquals(ChargerState.CHARGER_STATE_PRE_STRT, GatewayPlatform.chargerState("READY_TO_CHARGE"));
+        assertEquals(ChargerState.CHARGER_STATE_PRE_STRT,
+                GatewayPlatform.chargerState("POWER_AVAILABLE_BUT_NOT_ACTIVATED"));
+        assertEquals(ChargerState.CHARGER_STATE_ALRM, GatewayPlatform.chargerState("ERROR"));
+        assertEquals(ChargerState.CHARGER_STATE_IDLE, GatewayPlatform.chargerState("FULLY_CHARGED"));
+        assertEquals(ChargerState.CHARGER_STATE_IDLE, GatewayPlatform.chargerState("DISCONNECTED"));
+        assertEquals(ChargerState.CHARGER_STATE_UNSPECIFIED, GatewayPlatform.chargerState(null));
+    }
+
+    @Test
+    public void gatewayChargeActionIsNormalizedButNotTreatedAsChargingState() {
+        assertEquals("STOP", GatewayPlatform.normalizeChargeAction(" stop "));
+        assertEquals("START", GatewayPlatform.normalizeChargeAction("start"));
+        assertEquals("", GatewayPlatform.normalizeChargeAction(null));
     }
 }

@@ -823,6 +823,9 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
             case CHARGING_AVG_CONSUMPTION:
                 return electricStatus.avgConsumption >= 0 ? new DecimalType(electricStatus.avgConsumption)
                         : UnDefType.UNDEF;
+            case CHARGING_STATUS:
+                return electricStatus.chargingStatus.isEmpty() ? UnDefType.UNDEF
+                        : new StringType(electricStatus.chargingStatus);
             case CHARGING_START_STOP_STATUS:
                 return electricStatus.startStopStatus.isEmpty() ? UnDefType.UNDEF
                         : new StringType(electricStatus.startStopStatus);

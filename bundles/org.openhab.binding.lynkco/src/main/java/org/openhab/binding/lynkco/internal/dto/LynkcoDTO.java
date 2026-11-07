@@ -116,6 +116,7 @@ public class LynkcoDTO {
         public double chargingPower = -1;
         public double avgConsumption = -1;
         public double energyKwh = -1;
+        public String chargingStatus = "";
         public String startStopStatus = "";
         public boolean chargeScheduleEnabled;
         public String vehicleUpdatedAt = "";

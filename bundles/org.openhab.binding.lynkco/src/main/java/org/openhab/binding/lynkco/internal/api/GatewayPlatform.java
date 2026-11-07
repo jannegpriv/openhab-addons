@@ -204,14 +204,9 @@ public class GatewayPlatform implements VehiclePlatform {
                     : 0;
             dto.record.electricStatus.vehicleUpdatedAt = orNow(bs.updatedAt, now);
             dto.shadow.evs.chargerStatusData.updatedAt = orNow(bs.updatedAt, now);
-            boolean charging = "CHARGING".equalsIgnoreCase(bs.status);
-            boolean connected = bs.status != null && bs.status.toUpperCase().contains("CONNECT")
-                    && !"DISCONNECTED".equalsIgnoreCase(bs.status);
-            dto.shadow.evs.chargerStatusData.chargerState = charging ? ChargerState.CHARGER_STATE_CHARGN
-                    : ChargerState.CHARGER_STATE_IDLE;
-            dto.shadow.evs.chargerStatusData.chargerConnectionStatus = connected
-                    ? ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITH_POWER
-                    : ChargerConnectionStatus.CHARGER_CONNECTION_DISCONNECTED;
+            dto.record.electricStatus.chargingStatus = normalizeChargingStatus(bs.status);
+            dto.shadow.evs.chargerStatusData.chargerState = chargerState(bs.status);
+            dto.shadow.evs.chargerStatusData.chargerConnectionStatus = chargerConnectionStatus(bs.status);
             if (bs.chargeLimit != null) {
                 dto.record.electricStatus.chargeLimit = bs.chargeLimit.value;
             }
@@ -221,7 +216,9 @@ public class GatewayPlatform implements VehiclePlatform {
             if (bs.powerAverageConsumption != null) {
                 dto.record.electricStatus.avgConsumption = bs.powerAverageConsumption;
             }
-            dto.record.electricStatus.startStopStatus = bs.startStopStatus != null ? bs.startStopStatus : "";
+            // The gateway reports the action currently available to the user: STOP while charging,
+            // START while idle. It is not the current charging state.
+            dto.record.electricStatus.startStopStatus = normalizeChargeAction(bs.startStopStatus);
             if (bs.chargeSchedule != null) {
                 dto.record.electricStatus.chargeScheduleEnabled = bs.chargeSchedule.enabled;
             }
@@ -294,6 +291,39 @@ public class GatewayPlatform implements VehiclePlatform {
         }
 
         return dto;
+    }
+
+    static String normalizeChargingStatus(@Nullable String status) {
+        return status == null ? "" : status.trim().toUpperCase();
+    }
+
+    static String normalizeChargeAction(@Nullable String action) {
+        return action == null ? "" : action.trim().toUpperCase();
+    }
+
+    static ChargerConnectionStatus chargerConnectionStatus(@Nullable String status) {
+        return switch (normalizeChargingStatus(status)) {
+            case "DISCONNECTED" -> ChargerConnectionStatus.CHARGER_CONNECTION_DISCONNECTED;
+            case "CONNECTED_WITHOUT_POWER", "FULLY_CHARGED" ->
+                ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITHOUT_POWER;
+            case "POWER_AVAILABLE_BUT_NOT_ACTIVATED", "READY_TO_CHARGE" ->
+                ChargerConnectionStatus.CHARGER_CONNECTION_POWER_AVAILABLE_BUT_NOT_ACTIVATED;
+            case "CHARGING", "FAST_CHARGING", "OUTPUTTING" ->
+                ChargerConnectionStatus.CHARGER_CONNECTION_CONNECTED_WITH_POWER;
+            case "ERROR" -> ChargerConnectionStatus.CHARGER_CONNECTION_FAULT;
+            default -> ChargerConnectionStatus.CHARGER_CONNECTION_UNSPECIFIED;
+        };
+    }
+
+    static ChargerState chargerState(@Nullable String status) {
+        return switch (normalizeChargingStatus(status)) {
+            case "CHARGING", "FAST_CHARGING" -> ChargerState.CHARGER_STATE_CHARGN;
+            case "POWER_AVAILABLE_BUT_NOT_ACTIVATED", "READY_TO_CHARGE" -> ChargerState.CHARGER_STATE_PRE_STRT;
+            case "ERROR" -> ChargerState.CHARGER_STATE_ALRM;
+            case "DISCONNECTED", "CONNECTED_WITHOUT_POWER", "FULLY_CHARGED", "OUTPUTTING" ->
+                ChargerState.CHARGER_STATE_IDLE;
+            default -> ChargerState.CHARGER_STATE_UNSPECIFIED;
+        };
     }
 
     private static boolean heaterActive(GatewayDTO.@Nullable Heater heater) {

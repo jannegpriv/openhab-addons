@@ -66,7 +66,7 @@
 
 		<properties>
 			<property name="vendor">LynkCo</property>
-			<property name="thingTypeVersion">4</property>
+			<property name="thingTypeVersion">5</property>
 		</properties>
 
 		<representation-property>vin</representation-property>
@@ -246,6 +246,7 @@
 			<channel id="charging-power" typeId="charging-power"/>
 			<channel id="avg-consumption" typeId="charging-avg-consumption"/>
 			<channel id="energy-kwh" typeId="charging-energy"/>
+			<channel id="status" typeId="charging-status"/>
 			<channel id="start-stop-status" typeId="charging-start-stop-status"/>
 			<channel id="schedule-enabled" typeId="charge-schedule-enabled"/>
 			<channel id="charger-connection-status" typeId="charger-connection-status"/>
@@ -1134,12 +1135,37 @@
 		<state pattern="%.1f kWh" readOnly="true"/>
 	</channel-type>
 
+	<channel-type id="charging-status">
+		<item-type>String</item-type>
+		<label>Raw Charging Status</label>
+		<description>Charging status reported directly by the vehicle gateway</description>
+		<category>Energy</category>
+		<state readOnly="true">
+			<options>
+				<option value="POWER_AVAILABLE_BUT_NOT_ACTIVATED">Power Available (Not Activated)</option>
+				<option value="FULLY_CHARGED">Fully Charged</option>
+				<option value="CONNECTED_WITHOUT_POWER">Connected (No Power)</option>
+				<option value="READY_TO_CHARGE">Ready to Charge</option>
+				<option value="CHARGING">Charging</option>
+				<option value="FAST_CHARGING">Fast Charging</option>
+				<option value="DISCONNECTED">Disconnected</option>
+				<option value="ERROR">Error</option>
+				<option value="OUTPUTTING">Outputting Power</option>
+			</options>
+		</state>
+	</channel-type>
+
 	<channel-type id="charging-start-stop-status">
 		<item-type>String</item-type>
-		<label>Charge Start/Stop Status</label>
-		<description>Reported charge start/stop status</description>
+		<label>Available Charge Action</label>
+		<description>Action currently available: START while idle, STOP while charging</description>
 		<category>Energy</category>
-		<state readOnly="true"/>
+		<state readOnly="true">
+			<options>
+				<option value="START">Start</option>
+				<option value="STOP">Stop</option>
+			</options>
+		</state>
 	</channel-type>
 
 	<channel-type id="charge-schedule-enabled">
