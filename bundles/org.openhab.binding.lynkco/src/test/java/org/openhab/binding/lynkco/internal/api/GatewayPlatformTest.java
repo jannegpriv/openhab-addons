@@ -13,6 +13,8 @@
 package org.openhab.binding.lynkco.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.openhab.binding.lynkco.internal.LynkcoBindingConstants.*;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -104,5 +106,15 @@ public class GatewayPlatformTest {
         assertEquals("STOP", GatewayPlatform.normalizeChargeAction(" stop "));
         assertEquals("START", GatewayPlatform.normalizeChargeAction("start"));
         assertEquals("", GatewayPlatform.normalizeChargeAction(null));
+    }
+
+    @Test
+    public void gatewayClimateStatusRecognizesActiveModesReportedByVehicle() {
+        assertTrue(GatewayPlatform.climateActive("ACTIVE"));
+        assertTrue(GatewayPlatform.climateActive("ACTIVE_HEATING"));
+        assertTrue(GatewayPlatform.climateActive(" active_cooling "));
+        assertFalse(GatewayPlatform.climateActive("INACTIVE"));
+        assertFalse(GatewayPlatform.climateActive(""));
+        assertFalse(GatewayPlatform.climateActive(null));
     }
 }

@@ -239,7 +239,7 @@ public class GatewayPlatform implements VehiclePlatform {
 
         if (climate != null) {
             dto.record.climate.interiorTemp.temp = climate.interiorTemperature;
-            dto.record.climate.preClimateActive = "ACTIVE".equalsIgnoreCase(climate.status);
+            dto.record.climate.preClimateActive = climateActive(climate.status);
             dto.record.climate.vehicleUpdatedAt = orNow(climate.updatedAt, now);
             dto.record.climate.targetTemp = climate.targetTemperature;
             dto.record.climate.maxHvacTemp = climate.maxAvailableHvacTemperature;
@@ -299,6 +299,11 @@ public class GatewayPlatform implements VehiclePlatform {
 
     static String normalizeChargeAction(@Nullable String action) {
         return action == null ? "" : action.trim().toUpperCase();
+    }
+
+    static boolean climateActive(@Nullable String status) {
+        String normalized = status == null ? "" : status.trim().toUpperCase();
+        return "ACTIVE".equals(normalized) || normalized.startsWith("ACTIVE_");
     }
 
     static ChargerConnectionStatus chargerConnectionStatus(@Nullable String status) {
