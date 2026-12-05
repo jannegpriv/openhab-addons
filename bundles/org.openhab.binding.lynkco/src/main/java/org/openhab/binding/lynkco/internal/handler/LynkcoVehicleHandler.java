@@ -278,6 +278,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.stopClimate(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control climate: {}", e.getMessage());
         }
     }
@@ -295,6 +296,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.stopEngine(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control engine: {}", e.getMessage());
         }
     }
@@ -312,6 +314,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.unlockDoors(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control doors: {}", e.getMessage());
         }
     }
@@ -331,6 +334,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.startFlashLights(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control honk/blink: {}", e.getMessage());
         }
     }
@@ -348,6 +352,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.stopVentilation(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control ventilation: {}", e.getMessage());
         }
     }
@@ -361,6 +366,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         try {
             api.setChargeLimit(config.vin, percent);
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to set charge limit: {}", e.getMessage());
         }
     }
@@ -378,6 +384,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.stopCharging(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control charging: {}", e.getMessage());
         }
     }
@@ -391,6 +398,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         try {
             api.lockGlovebox(config.vin, pin);
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to lock glovebox: {}", e.getMessage());
         }
     }
@@ -414,6 +422,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.stopHeaters(config.vin, heaters);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control heater: {}", e.getMessage());
         }
     }
@@ -431,6 +440,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
                 api.closeSunroof(config.vin);
             }
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to control sunroof: {}", e.getMessage());
         }
     }
@@ -444,6 +454,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         try {
             api.unlockGlovebox(config.vin);
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             logger.warn("Failed to unlock glovebox: {}", e.getMessage());
         }
     }
@@ -481,6 +492,10 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
             }
             requestFreshLocation(api);
             LynkcoDTO vehicleData = api.fetchVehicleData(config.vin);
+            Bridge bridge = getBridge();
+            if (bridge != null && bridge.getHandler() instanceof LynkcoBridgeHandler handler) {
+                handler.authenticatedRequestSucceeded();
+            }
             update(vehicleData);
             // Poll every 60 s while driving (for live position) or while pre-conditioning is active
             // (to track climate state); revert to the configured interval otherwise.
@@ -489,6 +504,13 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
             if (desired != currentIntervalSeconds) {
                 scheduleRefresh(desired);
             }
+        } catch (LynkcoApiException e) {
+            handleApiFailure(e);
+            updateStatus(ThingStatus.OFFLINE,
+                    e.isAuthenticationError() ? ThingStatusDetail.BRIDGE_OFFLINE
+                            : ThingStatusDetail.COMMUNICATION_ERROR,
+                    e.isAuthenticationError() ? "API authentication required; please re-authenticate."
+                            : "Error polling vehicle data.");
         } catch (Exception e) {
             logger.debug("Error polling data for VIN {}", config.vin, e);
             updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, "Error polling vehicle data.");
@@ -510,6 +532,7 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (LynkcoApiException e) {
+            handleApiFailure(e);
             switch (e.getErrorType()) {
                 case UNSUPPORTED:
                 case API_ERROR:
@@ -563,6 +586,13 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         commandRefreshes.clear();
         for (long delay : COMMAND_REFRESH_DELAYS) {
             commandRefreshes.add(scheduler.schedule(this::pollVehicleData, delay, TimeUnit.SECONDS));
+        }
+    }
+
+    private void handleApiFailure(LynkcoApiException exception) {
+        Bridge bridge = getBridge();
+        if (bridge != null && bridge.getHandler() instanceof LynkcoBridgeHandler handler) {
+            handler.handleApiFailure(exception);
         }
     }
 

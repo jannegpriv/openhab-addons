@@ -110,10 +110,13 @@ public class GatewayPlatform implements VehiclePlatform {
         return result;
     }
 
-    private <T> @Nullable T getDto(String url, Class<T> clazz) {
+    private <T> @Nullable T getDto(String url, Class<T> clazz) throws LynkcoApiException {
         try {
             return gson.fromJson(getJson(url), clazz);
         } catch (LynkcoApiException e) {
+            if (e.isAuthenticationError()) {
+                throw e;
+            }
             logger.debug("Gateway fetch {} failed: {}", url, e.getMessage());
             return null;
         }

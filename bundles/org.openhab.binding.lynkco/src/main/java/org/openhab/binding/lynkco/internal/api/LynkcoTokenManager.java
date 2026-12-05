@@ -62,7 +62,6 @@ public class LynkcoTokenManager {
     private @Nullable String cachedUserId;
     private @Nullable Long cachedTokenExpiration;
     private @Nullable Long cachedAccessTokenExpiration;
-    private int refreshCount = 0;
 
     public LynkcoTokenManager(Thing thing, HttpClient httpClient) {
         this.thing = thing;
@@ -101,21 +100,20 @@ public class LynkcoTokenManager {
     public boolean hasValidRefreshToken() {
         String refreshToken = cachedRefreshToken != null ? cachedRefreshToken
                 : thing.getProperties().get(PROPERTY_REFRESH_TOKEN);
-        return refreshToken != null && !refreshToken.isEmpty();
+        return refreshToken != null && !refreshToken.isBlank();
     }
 
     /**
      * Refresh tokens using the stored refresh token
      *
-     * @return true if token refresh was successful, false otherwise
+     * @throws LynkcoApiException retains the distinction between rejected credentials and network failures
      */
-    public boolean refreshTokens() {
+    public void refreshTokens() throws LynkcoApiException {
+        cccTokenLock.lock();
         try {
             refreshOAuthTokens();
-            return true;
-        } catch (LynkcoApiException e) {
-            logger.warn("Failed to refresh tokens: {}", e.getMessage());
-            return false;
+        } finally {
+            cccTokenLock.unlock();
         }
     }
 
@@ -310,7 +308,7 @@ public class LynkcoTokenManager {
         String refreshToken = cachedRefreshToken != null ? cachedRefreshToken
                 : thing.getProperties().get(PROPERTY_REFRESH_TOKEN);
 
-        if (refreshToken == null) {
+        if (refreshToken == null || refreshToken.isBlank()) {
             logger.error("Refresh token is null, re-authenticate");
             throw new LynkcoApiException("Token has expired, please re-authenticate",
                     LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED);
@@ -329,42 +327,50 @@ public class LynkcoTokenManager {
             if (response.getStatus() == 200) {
                 JsonObject tokens = JsonParser.parseString(response.getContentAsString()).getAsJsonObject();
 
-                String newRefreshToken = tokens.has("refresh_token") ? tokens.get("refresh_token").getAsString() : null;
-                if (newRefreshToken != null) {
-                    logger.debug("Refreshed refresh token");
-                    updateToken(PROPERTY_REFRESH_TOKEN, newRefreshToken);
-                } else {
-                    logger.error("New refresh token is null");
-                    throw new LynkcoApiException("Token has expired, please re-authenticate",
-                            LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED);
-                }
-
-                String accessToken = tokens.has("access_token") ? tokens.get("access_token").getAsString() : null;
-                if (accessToken != null) {
-                    logger.debug("Refreshed access token");
-                    updateToken(PROPERTY_ACCESS_TOKEN, accessToken);
-                    loadTokensFromProperties();
-                    return accessToken;
-                } else {
-                    logger.error("Access token is null");
-                    throw new LynkcoApiException("Failed to obtain access token",
+                String accessToken = tokens.has("access_token") && !tokens.get("access_token").isJsonNull()
+                        ? tokens.get("access_token").getAsString()
+                        : null;
+                if (accessToken == null || accessToken.isBlank()) {
+                    throw new LynkcoApiException("Token response contains no access token; please re-authenticate",
                             LynkcoApiException.ErrorType.AUTHENTICATION_FAILED);
                 }
-            } else {
-                logger.error("Failed to get new refresh token");
-                throw new LynkcoApiException("Failed to refresh tokens: " + response.getStatus(),
-                        LynkcoApiException.ErrorType.NETWORK_ERROR);
+                // OAuth may omit a rotated refresh token: retain the existing token in that case.
+                if (tokens.has("refresh_token") && !tokens.get("refresh_token").isJsonNull()) {
+                    String replacement = tokens.get("refresh_token").getAsString();
+                    if (!replacement.isBlank()) {
+                        updateToken(PROPERTY_REFRESH_TOKEN, replacement);
+                    }
+                }
+                updateToken(PROPERTY_ACCESS_TOKEN, accessToken);
+                loadTokensFromProperties();
+                return accessToken;
             }
-        } catch (Exception e) {
-            if (refreshCount > 5) {
-                clearTokens();
-                refreshCount = 0;
-            } else {
-                logger.debug("refreshCount: {}", refreshCount);
-                refreshCount++;
+            int status = response.getStatus();
+            String error = "";
+            if (status == 400) {
+                try {
+                    JsonObject body = JsonParser.parseString(response.getContentAsString()).getAsJsonObject();
+                    if (body.has("error") && !body.get("error").isJsonNull()) {
+                        error = body.get("error").getAsString();
+                    }
+                } catch (RuntimeException e) {
+                    // A proxy's non-JSON error page is not evidence that credentials are invalid.
+                }
             }
-            throw new LynkcoApiException("Error refreshing tokens: " + e.getMessage(),
+            if (status == 401 || status == 403 || "invalid_grant".equals(error) || "invalid_token".equals(error)) {
+                throw new LynkcoApiException("Token refresh rejected; please re-authenticate",
+                        LynkcoApiException.ErrorType.REFRESH_TOKEN_EXPIRED);
+            }
+            throw new LynkcoApiException("Token refresh temporarily failed (HTTP " + status + ")",
                     LynkcoApiException.ErrorType.NETWORK_ERROR);
+        } catch (LynkcoApiException e) {
+            throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new LynkcoApiException("Token refresh interrupted", LynkcoApiException.ErrorType.NETWORK_ERROR);
+        } catch (Exception e) {
+            // Never discard refresh credentials because of timeouts, rate limits or server outages.
+            throw new LynkcoApiException("Token refresh request failed", LynkcoApiException.ErrorType.NETWORK_ERROR);
         }
     }
 

@@ -100,7 +100,7 @@ public class LynkcoBridgeHandler extends BaseBridgeHandler {
 
     @Override
     public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
-        logger.debug("handleConfigurationUpdate: {}", configurationParameters.toString());
+        logger.debug("Updating bridge configuration");
 
         // Handle redirect URL update
         if (configurationParameters.containsKey("redirectUrl")) {
@@ -117,6 +117,30 @@ public class LynkcoBridgeHandler extends BaseBridgeHandler {
 
         super.handleConfigurationUpdate(configurationParameters);
         logger.debug("handleConfigurationUpdate: api: {}", api);
+    }
+
+    /** Propagate terminal authentication errors from polling, commands and discovery to the account. */
+    public void handleApiFailure(LynkcoApiException exception) {
+        if (exception.isAuthenticationError()) {
+            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
+                    "Authentication expired or rejected; please re-authenticate the LynkCo API account.");
+        }
+    }
+
+    /** Credentials alone do not prove that the account can read vehicle data. */
+    public void authenticatedRequestSucceeded() {
+        ThingStatus status = thing.getStatus();
+        if (status == ThingStatus.UNKNOWN
+                || (status == ThingStatus.OFFLINE
+                        && thing.getStatusInfo().getStatusDetail() == ThingStatusDetail.CONFIGURATION_ERROR
+                        && "Authentication expired or rejected; please re-authenticate the LynkCo API account."
+                                .equals(thing.getStatusInfo().getDescription()))
+                || (status == ThingStatus.OFFLINE
+                        && thing.getStatusInfo().getStatusDetail() == ThingStatusDetail.COMMUNICATION_ERROR
+                        && "Service temporarily unavailable; retrying with vehicle polling."
+                                .equals(thing.getStatusInfo().getDescription()))) {
+            updateStatus(ThingStatus.ONLINE);
+        }
     }
 
     public Map<String, LynkcoDTO> getLynkcoThings() {
@@ -181,11 +205,19 @@ public class LynkcoBridgeHandler extends BaseBridgeHandler {
         // Check if we have a valid refresh token
         if (tokenManager.hasValidRefreshToken()) {
             logger.debug("Valid refresh token found, attempting token refresh");
-            if (tokenManager.refreshTokens()) {
-                updateStatus(ThingStatus.ONLINE);
+            try {
+                tokenManager.refreshTokens();
+                updateStatus(ThingStatus.UNKNOWN);
                 return;
+            } catch (LynkcoApiException e) {
+                if (!e.isAuthenticationError()) {
+                    updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
+                            "Service temporarily unavailable; retrying with vehicle polling.");
+                    return;
+                }
+                handleApiFailure(e);
+                logger.warn("Token refresh rejected, need to re-authenticate");
             }
-            logger.warn("Token refresh failed, need to re-authenticate");
         } else {
             logger.error("Refresh token is null, re-authenticate");
         }
@@ -295,7 +327,7 @@ public class LynkcoBridgeHandler extends BaseBridgeHandler {
 
                     thing.setProperty("codeVerifier", null);
 
-                    updateStatus(ThingStatus.ONLINE);
+                    updateStatus(ThingStatus.UNKNOWN);
                 } else {
                     updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
                             "Failed to get tokens: " + tokenResponse.errorMessage);

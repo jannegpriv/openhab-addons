@@ -44,6 +44,16 @@ public class LynkcoApiException extends Exception {
         this.errorType = errorType;
     }
 
+    /** Whether credentials must be renewed, rather than retrying a transient network failure. */
+    public boolean isAuthenticationError() {
+        return switch (errorType) {
+            case AUTHENTICATION_FAILED, AUTHENTICATION_REQUIRED, MFA_REQUIRED, MFA_INVALID, MFA_EXPIRED, TOKEN_EXPIRED,
+                    REFRESH_TOKEN_EXPIRED ->
+                true;
+            default -> false;
+        };
+    }
+
     public ErrorType getErrorType() {
         return errorType;
     }

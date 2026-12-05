@@ -276,11 +276,16 @@ public class CccPlatform implements VehiclePlatform {
             if (response.getStatus() == 200) {
                 logger.debug("Command executed successfully");
                 return true;
+            } else if (response.getStatus() == 401) {
+                throw new LynkcoApiException("Authentication required",
+                        LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED);
             } else {
                 logger.debug("Failed to execute command, HTTP status: {}, response: {}", response.getStatus(),
                         response.getContentAsString());
                 return false;
             }
+        } catch (LynkcoApiException e) {
+            throw e;
         } catch (Exception e) {
             throw new LynkcoApiException("Network error: " + e.getMessage(),
                     LynkcoApiException.ErrorType.NETWORK_ERROR);
@@ -309,6 +314,8 @@ public class CccPlatform implements VehiclePlatform {
                 throw new LynkcoApiException("API error: " + response.getContentAsString(),
                         LynkcoApiException.ErrorType.API_ERROR);
             }
+        } catch (LynkcoApiException e) {
+            throw e;
         } catch (Exception e) {
             throw new LynkcoApiException("Network error: " + e.getMessage(),
                     LynkcoApiException.ErrorType.NETWORK_ERROR);

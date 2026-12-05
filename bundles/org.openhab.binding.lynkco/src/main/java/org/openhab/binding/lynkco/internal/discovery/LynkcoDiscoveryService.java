@@ -55,6 +55,7 @@ public class LynkcoDiscoveryService extends AbstractThingHandlerDiscoveryService
         try {
             VehiclePlatform gateway = thingHandler.getVehiclePlatform(Platform.GATEWAY);
             Map<String, String> vehicles = gateway.listVehicles();
+            thingHandler.authenticatedRequestSucceeded();
             logger.debug("Discovered {} Lynk&Co vehicle(s)", vehicles.size());
             for (Map.Entry<String, String> entry : vehicles.entrySet()) {
                 String vin = entry.getKey();
@@ -66,6 +67,7 @@ public class LynkcoDiscoveryService extends AbstractThingHandlerDiscoveryService
                         .withRepresentationProperty(LynkcoVehicleConfiguration.DEVICE_ID_LABEL).build());
             }
         } catch (LynkcoApiException e) {
+            thingHandler.handleApiFailure(e);
             logger.warn("Lynk&Co vehicle discovery failed: {}", e.getMessage());
         }
         stopScan();
