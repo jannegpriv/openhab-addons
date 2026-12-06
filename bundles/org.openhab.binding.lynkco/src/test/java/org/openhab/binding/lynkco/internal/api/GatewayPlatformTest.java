@@ -109,6 +109,13 @@ public class GatewayPlatformTest {
     }
 
     @Test
+    public void remainingChargingTimePlaceholderIsNotAnEstimate() {
+        assertEquals(-1, GatewayPlatform.remainingChargingTime(2047.0));
+        assertEquals(380, GatewayPlatform.remainingChargingTime(380.0));
+        assertEquals(0, GatewayPlatform.remainingChargingTime(null));
+    }
+
+    @Test
     public void gatewayClimateStatusRecognizesActiveModesReportedByVehicle() {
         assertTrue(GatewayPlatform.climateActive("ACTIVE"));
         assertTrue(GatewayPlatform.climateActive("ACTIVE_HEATING"));

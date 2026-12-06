@@ -58,6 +58,8 @@ import com.google.gson.JsonArray;
 @NonNullByDefault
 public class GatewayPlatform implements VehiclePlatform {
 
+    private static final int CHARGING_TIME_NOT_AVAILABLE = 2047;
+
     // Base URLs whose prefix is stripped when computing the signature path (the server signs the
     // path relative to these bases). Other URLs (e.g. iamservice) are signed with their full path.
     private static final String[] SIGNATURE_BASES = { GATEWAY_LOVE_BASE + "/", GATEWAY_COMMAND_BASE + "/" };
@@ -202,9 +204,7 @@ public class GatewayPlatform implements VehiclePlatform {
             dto.record.electricStatus.distanceToEmptyOnBatteryOnly = bs.remainingRange != null
                     ? bs.remainingRange.intValue()
                     : 0;
-            dto.record.electricStatus.timeToFullyCharged = bs.remainingChargingTime != null
-                    ? bs.remainingChargingTime.intValue()
-                    : 0;
+            dto.record.electricStatus.timeToFullyCharged = remainingChargingTime(bs.remainingChargingTime);
             dto.record.electricStatus.vehicleUpdatedAt = orNow(bs.updatedAt, now);
             dto.shadow.evs.chargerStatusData.updatedAt = orNow(bs.updatedAt, now);
             dto.record.electricStatus.chargingStatus = normalizeChargingStatus(bs.status);
@@ -302,6 +302,15 @@ public class GatewayPlatform implements VehiclePlatform {
 
     static String normalizeChargeAction(@Nullable String action) {
         return action == null ? "" : action.trim().toUpperCase();
+    }
+
+    // 2047 is sent right after charging starts, before the car has an estimate.
+    static int remainingChargingTime(@Nullable Double minutes) {
+        if (minutes == null) {
+            return 0;
+        }
+        int value = minutes.intValue();
+        return value == CHARGING_TIME_NOT_AVAILABLE ? -1 : value;
     }
 
     static boolean climateActive(@Nullable String status) {

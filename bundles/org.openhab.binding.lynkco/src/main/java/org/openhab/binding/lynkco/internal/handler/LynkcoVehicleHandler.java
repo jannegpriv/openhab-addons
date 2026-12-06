@@ -845,7 +845,9 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
             case CHARGING_RANGE:
                 return new QuantityType<>(electricStatus.distanceToEmptyOnBatteryOnly, KILO(METRE));
             case CHARGING_TIME:
-                return new QuantityType<>(electricStatus.timeToFullyCharged, Units.MINUTE);
+                return electricStatus.timeToFullyCharged >= 0
+                        ? new QuantityType<>(electricStatus.timeToFullyCharged, Units.MINUTE)
+                        : UnDefType.UNDEF;
             case CHARGING_POWER:
                 return electricStatus.chargingPower >= 0
                         ? new QuantityType<>(electricStatus.chargingPower, KILO(Units.WATT))
