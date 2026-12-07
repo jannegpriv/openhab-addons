@@ -105,6 +105,13 @@
 				<type>lynkco:charging-control</type>
 			</add-channel>
 		</instruction-set>
+
+		<instruction-set targetVersion="5">
+			<!-- Raw charging status from the gateway -->
+			<add-channel id="status" groupIds="charging">
+				<type>lynkco:charging-status</type>
+			</add-channel>
+		</instruction-set>
 	</thing-type>
 
 </update:update-descriptions>
