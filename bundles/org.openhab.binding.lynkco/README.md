@@ -359,7 +359,7 @@ The following control groups are only available on the **Gateway** platform (Lyn
 | ventilate   | Switch             | Start/stop cabin ventilation (no temperature — just airs out the cabin) |
 | target-temp | Number:Temperature | Target cabin temperature for pre-conditioning (16–28 °C). Used when `preclimate` is switched on; changing it while pre-conditioning is running re-applies it live. |
 
-> **Förvärmning vs. Ventilation:** `preclimate` runs the heating/AC to reach the `target-temp` set point; `ventilate` only runs the fans to exchange cabin air (no heating/cooling, no temperature).
+> **Förvärmning vs. Ventilation:** `preclimate` runs the heating/AC to reach the `target-temp` set point; `ventilate` airs out the cabin without heating or cooling. Switching it off sends the car's close-windows command, as the official app does.
 
 #### Charging Control (`charging-control`)
 

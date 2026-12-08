@@ -14,6 +14,7 @@ package org.openhab.binding.lynkco.internal.api;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.openhab.binding.lynkco.internal.LynkcoBindingConstants.*;
 
@@ -123,5 +124,16 @@ public class GatewayPlatformTest {
         assertFalse(GatewayPlatform.climateActive("INACTIVE"));
         assertFalse(GatewayPlatform.climateActive(""));
         assertFalse(GatewayPlatform.climateActive(null));
+    }
+
+    @Test
+    void unreportedOpeningStateIsNotOpen() {
+        assertEquals("C", GatewayPlatform.contact("CLOSED", "C", "O"));
+        assertEquals("O", GatewayPlatform.contact("OPEN", "C", "O"));
+        assertEquals("", GatewayPlatform.contact("UNKNOWN", "C", "O"));
+        assertEquals("", GatewayPlatform.contact(null, "C", "O"));
+        assertEquals(Boolean.TRUE, GatewayPlatform.lidOpen("OPEN"));
+        assertEquals(Boolean.FALSE, GatewayPlatform.lidOpen("CLOSED"));
+        assertNull(GatewayPlatform.lidOpen(null));
     }
 }

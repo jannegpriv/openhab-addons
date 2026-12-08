@@ -702,32 +702,34 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
         }
     }
 
-    private State getDoorsValue(String channelId, Vls vls, boolean chargeLidOpen) {
+    private static State openClosed(@Nullable String status, String closedToken) {
+        if (status == null || status.isEmpty()) {
+            return UnDefType.UNDEF;
+        }
+        return closedToken.equals(status) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+    }
+
+    private State getDoorsValue(String channelId, Vls vls, @Nullable Boolean chargeLidOpen) {
         switch (channelId) {
             case CHANNEL_TIMESTAMP:
                 return new DateTimeType(vls.doorLocksUpdatedAt);
             case CHARGE_LID:
-                return chargeLidOpen ? OpenClosedType.OPEN : OpenClosedType.CLOSED;
+                return chargeLidOpen == null ? UnDefType.UNDEF
+                        : chargeLidOpen ? OpenClosedType.OPEN : OpenClosedType.CLOSED;
             case DOOR_DRIVER:
-                return "DOOR_OPEN_STATUS_CLOSED".equals(vls.doorOpenStatusDriver) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.doorOpenStatusDriver, "DOOR_OPEN_STATUS_CLOSED");
             case DOOR_PASSENGER:
-                return "DOOR_OPEN_STATUS_CLOSED".equals(vls.doorOpenStatusPassenger) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.doorOpenStatusPassenger, "DOOR_OPEN_STATUS_CLOSED");
             case DOOR_REAR_LEFT:
-                return "DOOR_OPEN_STATUS_CLOSED".equals(vls.doorOpenStatusDriverRear) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.doorOpenStatusDriverRear, "DOOR_OPEN_STATUS_CLOSED");
             case DOOR_REAR_RIGHT:
-                return "DOOR_OPEN_STATUS_CLOSED".equals(vls.doorOpenStatusPassengerRear) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.doorOpenStatusPassengerRear, "DOOR_OPEN_STATUS_CLOSED");
             case HOOD:
-                return "ENGINE_HOOD_STATUS_CLOSED".equals(vls.engineHoodStatus) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.engineHoodStatus, "ENGINE_HOOD_STATUS_CLOSED");
             case TRUNK:
-                return "TRUNK_OPEN_STATUS_CLOSED".equals(vls.trunkOpenStatus) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.trunkOpenStatus, "TRUNK_OPEN_STATUS_CLOSED");
             case TANK_FLAP:
-                return "TANK_FLAP_CLOSED".equals(vls.tankFlapStatus) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+                return openClosed(vls.tankFlapStatus, "TANK_FLAP_CLOSED");
             case LOCKS_STATUS:
                 return "DOOR_LOCKS_STATUS_LOCKED".equals(vls.doorLocksStatus) ? OnOffType.ON : OnOffType.OFF;
             case ALARM_STATUS:
@@ -749,16 +751,15 @@ public class LynkcoVehicleHandler extends BaseThingHandler {
             case CHANNEL_TIMESTAMP:
                 return new DateTimeType(vls.windowStatusDriverUpdatedAt);
             case WINDOW_DRIVER:
-                return "WINDOW_CLOSED".equals(vls.windowStatusDriver) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+                return openClosed(vls.windowStatusDriver, "WINDOW_CLOSED");
             case WINDOW_PASSENGER:
-                return "WINDOW_CLOSED".equals(vls.windowStatusPassenger) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+                return openClosed(vls.windowStatusPassenger, "WINDOW_CLOSED");
             case WINDOW_REAR_LEFT:
-                return "WINDOW_CLOSED".equals(vls.windowStatusDriverRear) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+                return openClosed(vls.windowStatusDriverRear, "WINDOW_CLOSED");
             case WINDOW_REAR_RIGHT:
-                return "WINDOW_CLOSED".equals(vls.windowStatusPassengerRear) ? OpenClosedType.CLOSED
-                        : OpenClosedType.OPEN;
+                return openClosed(vls.windowStatusPassengerRear, "WINDOW_CLOSED");
             case SUNROOF:
-                return "SUNROOF_CLOSED".equals(vls.sunroofOpenStatus) ? OpenClosedType.CLOSED : OpenClosedType.OPEN;
+                return openClosed(vls.sunroofOpenStatus, "SUNROOF_CLOSED");
         }
         return UnDefType.UNDEF;
     }

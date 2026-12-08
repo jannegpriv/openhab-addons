@@ -37,6 +37,7 @@ class PlatformAuthenticationTest {
     private HttpClient client;
     private LynkcoTokenManager tokens;
     private ContentResponse response;
+    private Request request;
 
     @BeforeEach
     void setup() throws Exception {
@@ -48,7 +49,7 @@ class PlatformAuthenticationTest {
         when(tokens.getDeviceUuid()).thenReturn("synthetic-device");
         when(tokens.getUserId(anyString(), anyString())).thenReturn("synthetic-user");
         when(client.getCookieStore()).thenReturn(new CookieManager().getCookieStore());
-        Request request = mock(Request.class, RETURNS_SELF);
+        request = mock(Request.class, RETURNS_SELF);
         response = mock(ContentResponse.class);
         when(client.newRequest(anyString())).thenReturn(request);
         when(request.send()).thenReturn(response);
@@ -85,5 +86,24 @@ class PlatformAuthenticationTest {
         CccPlatform platform = new CccPlatform(new Gson(), client, tokens);
         assertTrue(assertThrows(LynkcoApiException.class, () -> platform.stopClimate("SYNTHETIC"))
                 .isAuthenticationError());
+    }
+
+    @Test
+    void gatewayReclaimsSessionOnceAfterForbidden() throws Exception {
+        // validate-session, rejected call, validate-session again, repeated call
+        when(response.getStatus()).thenReturn(200, 403, 200, 200);
+        GatewayPlatform platform = new GatewayPlatform(new Gson(), client, tokens);
+        assertTrue(platform.listVehicles().isEmpty());
+        verify(request, times(4)).send();
+    }
+
+    @Test
+    void gatewayDoesNotReclaimSessionTwiceInARow() throws Exception {
+        when(response.getStatus()).thenReturn(200, 403, 200, 200, 403);
+        GatewayPlatform platform = new GatewayPlatform(new Gson(), client, tokens);
+        platform.listVehicles();
+        LynkcoApiException e = assertThrows(LynkcoApiException.class, platform::listVehicles);
+        assertEquals(LynkcoApiException.ErrorType.SESSION_REJECTED, e.getErrorType());
+        verify(request, times(5)).send();
     }
 }

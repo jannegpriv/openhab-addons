@@ -13,6 +13,7 @@
 package org.openhab.binding.lynkco.internal.dto;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
+import org.eclipse.jdt.annotation.Nullable;
 
 /**
  * The {@link LynkcoDTO} class defines the DTO for the Lynk&Co Vehicle
@@ -32,7 +33,7 @@ public class LynkcoDTO {
     // True while the vehicle is being driven (gateway driveModeEnabled); drives faster polling.
     public boolean driveModeActive;
     // True when the charge-lid is open (gateway only).
-    public boolean chargeLidOpen;
+    public @Nullable Boolean chargeLidOpen;
     // Static vehicle metadata and other gateway-only extras.
     public Extras extras = new Extras();
 

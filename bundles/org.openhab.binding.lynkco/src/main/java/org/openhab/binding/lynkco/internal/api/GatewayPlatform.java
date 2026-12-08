@@ -64,6 +64,9 @@ public class GatewayPlatform implements VehiclePlatform {
     // path relative to these bases). Other URLs (e.g. iamservice) are signed with their full path.
     private static final String[] SIGNATURE_BASES = { GATEWAY_LOVE_BASE + "/", GATEWAY_COMMAND_BASE + "/" };
 
+    // Limits how often a session taken over by another device is claimed back.
+    private static final long SESSION_RECLAIM_INTERVAL_MILLIS = 60_000;
+
     private final Logger logger = LoggerFactory.getLogger(GatewayPlatform.class);
     private final Gson gson;
     private final HttpClient httpClient;
@@ -71,6 +74,7 @@ public class GatewayPlatform implements VehiclePlatform {
 
     // The access token for which the device session was last validated; re-validated on token change.
     private @Nullable String registeredToken;
+    private long lastSessionReclaimMillis;
 
     public GatewayPlatform(Gson gson, HttpClient httpClient, LynkcoTokenManager tokenManager) {
         this.gson = gson;
@@ -192,7 +196,7 @@ public class GatewayPlatform implements VehiclePlatform {
             dto.shadow.vls.windowStatusPassengerRear = contact(doors.windowRearRightStatus, "WINDOW_CLOSED",
                     "WINDOW_OPEN");
             dto.shadow.vls.sunroofOpenStatus = contact(doors.sunroofStatus, "SUNROOF_CLOSED", "SUNROOF_OPEN");
-            dto.chargeLidOpen = "OPEN".equalsIgnoreCase(doors.chargeLidStatus);
+            dto.chargeLidOpen = lidOpen(doors.chargeLidStatus);
         }
 
         if (charge != null && charge.batteryState != null) {
@@ -347,8 +351,19 @@ public class GatewayPlatform implements VehiclePlatform {
         return heater != null && "ACTIVE".equalsIgnoreCase(heater.status);
     }
 
-    private static String contact(String gatewayStatus, String closedToken, String openToken) {
+    /** An empty result means the car did not report the state. */
+    static String contact(@Nullable String gatewayStatus, String closedToken, String openToken) {
+        if (gatewayStatus == null || gatewayStatus.isBlank() || "UNKNOWN".equalsIgnoreCase(gatewayStatus)) {
+            return "";
+        }
         return "CLOSED".equalsIgnoreCase(gatewayStatus) ? closedToken : openToken;
+    }
+
+    static @Nullable Boolean lidOpen(@Nullable String gatewayStatus) {
+        if (gatewayStatus == null || gatewayStatus.isBlank() || "UNKNOWN".equalsIgnoreCase(gatewayStatus)) {
+            return null;
+        }
+        return "OPEN".equalsIgnoreCase(gatewayStatus);
     }
 
     private static String orNow(@Nullable String value, String now) {
@@ -381,7 +396,8 @@ public class GatewayPlatform implements VehiclePlatform {
 
     @Override
     public void stopVentilation(String vin) throws LynkcoApiException {
-        postCommand(vin, "ventilate_stop", null);
+        // The app replaced ventilate_stop with window_close.
+        postCommand(vin, "window_close", null);
     }
 
     // --- Engine: not exposed by the gateway -------------------------------------------------
@@ -503,8 +519,7 @@ public class GatewayPlatform implements VehiclePlatform {
         ensureDeviceRegistered();
         String url = GATEWAY_COMMAND_BASE + "/vehicle/" + vin + "/command/" + command;
         try {
-            Request request = signedRequest(HttpMethod.POST, url, body);
-            ContentResponse response = request.send();
+            ContentResponse response = send(HttpMethod.POST, url, body);
             if (response.getStatus() == 200) {
                 logger.debug("Successfully sent gateway command {}, response: {}", command,
                         response.getContentAsString());
@@ -512,8 +527,7 @@ public class GatewayPlatform implements VehiclePlatform {
                 logger.debug("Gateway command {} failed, HTTP status: {}, response: {}", command, response.getStatus(),
                         response.getContentAsString());
                 throw new LynkcoApiException("Gateway command " + command + " failed: " + response.getStatus(),
-                        response.getStatus() == 401 ? LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED
-                                : LynkcoApiException.ErrorType.API_ERROR);
+                        errorType(response.getStatus()));
             }
         } catch (LynkcoApiException e) {
             throw e;
@@ -525,8 +539,7 @@ public class GatewayPlatform implements VehiclePlatform {
 
     private String getJson(String url) throws LynkcoApiException {
         try {
-            Request request = signedRequest(HttpMethod.GET, url, null);
-            ContentResponse response = request.send();
+            ContentResponse response = send(HttpMethod.GET, url, null);
             if (response.getStatus() == 200) {
                 String json = response.getContentAsString();
                 logger.trace("Gateway response from {}: {}", url, json);
@@ -535,8 +548,8 @@ public class GatewayPlatform implements VehiclePlatform {
                 throw new LynkcoApiException("Authentication error: " + response.getContentAsString(),
                         LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED);
             } else {
-                throw new LynkcoApiException("API error: " + response.getContentAsString(),
-                        LynkcoApiException.ErrorType.API_ERROR);
+                throw new LynkcoApiException("API error " + response.getStatus() + ": " + response.getContentAsString(),
+                        errorType(response.getStatus()));
             }
         } catch (LynkcoApiException e) {
             throw e;
@@ -544,6 +557,39 @@ public class GatewayPlatform implements VehiclePlatform {
             throw new LynkcoApiException("Network error: " + e.getMessage(),
                     LynkcoApiException.ErrorType.NETWORK_ERROR);
         }
+    }
+
+    private static LynkcoApiException.ErrorType errorType(int status) {
+        return switch (status) {
+            case 401 -> LynkcoApiException.ErrorType.AUTHENTICATION_REQUIRED;
+            case 403 -> LynkcoApiException.ErrorType.SESSION_REJECTED;
+            default -> LynkcoApiException.ErrorType.API_ERROR;
+        };
+    }
+
+    /**
+     * Send a signed request. The gateway allows one device session per account, so a login from
+     * another device (the mobile app) makes our calls fail with HTTP 403 until the session is
+     * validated again.
+     */
+    private ContentResponse send(HttpMethod method, String url, @Nullable String body) throws Exception {
+        ContentResponse response = signedRequest(method, url, body).send();
+        if (response.getStatus() == 403 && reclaimSession()) {
+            response = signedRequest(method, url, body).send();
+        }
+        return response;
+    }
+
+    private boolean reclaimSession() throws LynkcoApiException {
+        long now = System.currentTimeMillis();
+        if (now - lastSessionReclaimMillis < SESSION_RECLAIM_INTERVAL_MILLIS) {
+            return false;
+        }
+        lastSessionReclaimMillis = now;
+        registeredToken = null;
+        ensureDeviceRegistered();
+        logger.debug("Gateway device session reclaimed after HTTP 403");
+        return true;
     }
 
     /**
