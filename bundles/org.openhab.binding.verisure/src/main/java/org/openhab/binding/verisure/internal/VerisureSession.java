@@ -143,6 +143,12 @@ public class VerisureSession {
             this.userName = userName;
             this.password = password;
             this.mfaCode = mfaCode;
+            SwitchableCookieStore cookieStore = cookieStore();
+            if (!userName.equals(cookieStore.getUserName())) {
+                // The client is shared, so the cookies can belong to the session of another user
+                cookieStore.clear();
+                cookieStore.setUserName(userName);
+            }
             if (!mfaState.isCodeRequested(userName) || !mfaState.isNewCode(mfaCode)) {
                 // Saving the bridge configuration without a new code requests a new one
                 mfaState.restart();
@@ -165,6 +171,15 @@ public class VerisureSession {
             }
         }
         return false;
+    }
+
+    /**
+     * Ends the session, the next login starts from scratch.
+     */
+    public void clearCookies() {
+        SwitchableCookieStore cookieStore = cookieStore();
+        cookieStore.clear();
+        cookieStore.setUserName("");
     }
 
     public int sendCommand(String url, String data, BigDecimal installationId) {
@@ -1653,6 +1668,15 @@ public class VerisureSession {
     @NonNullByDefault({})
     static class SwitchableCookieStore implements HttpCookieStore {
         private volatile HttpCookieStore delegate = new HttpCookieStore.Default();
+        private volatile String userName = "";
+
+        String getUserName() {
+            return userName;
+        }
+
+        void setUserName(String userName) {
+            this.userName = userName;
+        }
 
         HttpCookieStore getDelegate() {
             return delegate;

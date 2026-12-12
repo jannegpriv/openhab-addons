@@ -30,6 +30,7 @@ You will have to configure the bridge with username and password of a pre-define
 Verisure allows you to have more than one user so the suggestion is to use a specific user for automation.
 Users with Multi Factor Authentication (MFA/2FA) activated are supported, see [Multi Factor Authentication](#multi-factor-authentication).
 **NOTE:** To be able to have full control over all SmartLock/alarm functionality, the user also needs to have Administrator rights.
+The binding supports one Verisure user at a time, so only one bridge can be configured.
 
 You must also configure pin-code(s) to be able to lock/unlock the SmartLock(s) and arm/unarm the Alarm(s).
 

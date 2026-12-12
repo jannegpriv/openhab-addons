@@ -168,6 +168,10 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
             // Forget the trusted device
             storage.remove(userName);
         }
+        VerisureSession session = this.session;
+        if (session != null) {
+            session.clearCookies();
+        }
         super.handleRemoval();
     }
 
