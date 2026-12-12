@@ -46,8 +46,7 @@ The trust token is stored by openHAB and gives access to the account without a v
 If Verisure stops trusting the device, the bridge goes `OFFLINE` again and a new code is sent.
 Saving the bridge configuration without a new code also requests a new code.
 If Verisure rejects the code, the bridge asks for it again.
-Verisure does not send a new code while the previous one is still valid.
-The trust token is deleted when the bridge is removed.
+The trust token is deleted when the bridge is removed or configured with another user.
 
 Verisure chooses how the code is sent, the binding cannot select SMS or e-mail.
 

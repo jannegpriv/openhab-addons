@@ -15,6 +15,7 @@ package org.openhab.binding.verisure.internal.handler;
 import static org.openhab.binding.verisure.internal.VerisureBindingConstants.*;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
@@ -140,6 +141,24 @@ public class VerisureBridgeHandler extends BaseBridgeHandler {
         stopAutomaticRefresh();
         stopImmediateRefresh();
         session = null;
+    }
+
+    @Override
+    public void handleConfigurationUpdate(Map<String, Object> configurationParameters) {
+        String userName = getConfigAs(VerisureBridgeConfiguration.class).username;
+        Object newUserName = configurationParameters.get(USERNAME);
+        if (newUserName != null && !userName.isBlank() && !userName.equals(newUserName.toString())) {
+            // Forget the trusted device of the previous user
+            storage.remove(userName);
+        }
+        if (mfaState.getStatus() != VerisureMfaState.Status.NOT_REQUIRED
+                && !isModifyingCurrentConfig(configurationParameters)) {
+            // Saving the unchanged configuration requests a new verification code
+            dispose();
+            initialize();
+            return;
+        }
+        super.handleConfigurationUpdate(configurationParameters);
     }
 
     @Override

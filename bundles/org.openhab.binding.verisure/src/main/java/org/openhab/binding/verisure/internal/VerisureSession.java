@@ -124,8 +124,8 @@ public class VerisureSession {
     private @Nullable String vsAccess = "";
     private String vsRefresh = "";
     private String jsessionId = "";
-    private String lastResponseBody = "";
     private @Nullable String mfaCode;
+    private boolean installationsLoaded;
     private final VerisureMfaState mfaState;
     private final Storage<String> storage;
 
@@ -159,7 +159,8 @@ public class VerisureSession {
 
     public boolean refresh() {
         if (logIn()) {
-            if (updateStatus()) {
+            // The login can have failed when the bridge was initialized
+            if ((installationsLoaded || getInstallations()) && updateStatus()) {
                 return true;
             }
         }
@@ -327,19 +328,15 @@ public class VerisureSession {
         List<HttpCookie> cookies = c.all();
         final List<HttpCookie> unmodifiableList = List.of(cookies.toArray(new HttpCookie[] {}));
         unmodifiableList.forEach(cookie -> {
-            logger.trace("Response Cookie: {}", cookie);
+            logger.trace("Response Cookie: {}", cookie.getName());
             if (VID.equals(cookie.getName())) {
                 vid = cookie.getValue();
-                logger.debug("Fetching vid {} from cookie", vid);
             } else if (VS_ACCESS.equals(cookie.getName())) {
                 vsAccess = cookie.getValue();
-                logger.debug("Fetching vs-access {} from cookie", vsAccess);
             } else if (VS_RESFRESH.equals(cookie.getName())) {
                 vsRefresh = cookie.getValue();
-                logger.debug("Fetching vs-refresh {} from cookie", vsRefresh);
             } else if (JSESSIONID.equals(cookie.getName())) {
                 jsessionId = cookie.getValue();
-                logger.debug("Fetching JESSIONID {} from cookie", jsessionId);
             }
         });
     }
@@ -539,7 +536,7 @@ public class VerisureSession {
             HttpCookieStore cookieStore = httpClient.getHttpCookieStore();
             try {
                 URI requestUri = new URI(url);
-                List<HttpCookie> cookies = cookieStore.match(requestUri);
+                List<String> cookies = cookieStore.match(requestUri).stream().map(HttpCookie::getName).toList();
                 logger.debug("Cookies being sent to {}: {}", url, cookies);
             } catch (URISyntaxException e) {
                 logger.debug("Could not parse URI for cookie logging");
@@ -587,6 +584,16 @@ public class VerisureSession {
     }
 
     private int postVerisureAPI(String urlString, String data, GraphQLErrors graphQLErrors) {
+        return postVerisureAPIResponse(urlString, data, graphQLErrors).status();
+    }
+
+    private record ApiResponse(int status, String body) {
+        ApiResponse(int status) {
+            this(status, "");
+        }
+    }
+
+    private ApiResponse postVerisureAPIResponse(String urlString, String data, GraphQLErrors graphQLErrors) {
         String url;
         if (urlString.contains("https://mypages.verisure.com")) {
             url = urlString;
@@ -604,21 +611,23 @@ public class VerisureSession {
                     if (content.contains("\"message\":\"Request Failed. Code 503 from")) {
                         if (url.contains("https://mypages.verisure.com")) {
                             // Not an API URL
-                            return HttpStatus.SERVICE_UNAVAILABLE_503;
+                            return new ApiResponse(HttpStatus.SERVICE_UNAVAILABLE_503);
                         } else {
                             // Maybe Verisure has switched API server in use
                             setApiServerInUse(getNextApiServer());
                             url = apiServerInUse + urlString;
                         }
                     } else {
-                        lastResponseBody = content;
-                        logTraceWithPattern(httpStatus, content);
+                        // The answers to the login requests hold tokens
+                        if (!urlString.contains("/auth/")) {
+                            logTraceWithPattern(httpStatus, content);
+                        }
                         String error = graphQLErrors == GraphQLErrors.FAIL ? getGraphQLError(content) : null;
                         if (error != null) {
                             logger.warn("Command rejected by the API: {}", error);
-                            return HttpStatus.BAD_REQUEST_400;
+                            return new ApiResponse(HttpStatus.BAD_REQUEST_400);
                         }
-                        return httpStatus;
+                        return new ApiResponse(httpStatus, content);
                     }
                 } else if (httpStatus == HttpStatus.BAD_REQUEST_400) {
                     String content = response.getContentAsString();
@@ -635,10 +644,10 @@ public class VerisureSession {
                 }
             } catch (ExecutionException | InterruptedException | TimeoutException e) {
                 logger.debug("Failed to send a POST to the API {}", e.getMessage());
-                return HttpStatus.UNAUTHORIZED_401;
+                return new ApiResponse(HttpStatus.UNAUTHORIZED_401);
             }
         }
-        return HttpStatus.SERVICE_UNAVAILABLE_503;
+        return new ApiResponse(HttpStatus.SERVICE_UNAVAILABLE_503);
     }
 
     /**
@@ -687,7 +696,11 @@ public class VerisureSession {
             VerisureInstallationsDTO installations = postJSONVerisureAPI(url, queryQLAccountInstallations,
                     VerisureInstallationsDTO.class);
             logger.debug("Installation: {}", installations.toString());
-            List<Owainstallation> owaInstList = installations.getData().getAccount().getOwainstallations();
+            List<Owainstallation> owaInstList = getOwaInstallations(installations);
+            if (owaInstList == null) {
+                logger.debug("No installations in the response from the API");
+                return false;
+            }
             boolean pinCodesMatchInstallations = true;
             List<String> pinCodes = null;
             String pinCode = this.pinCode;
@@ -726,8 +739,20 @@ public class VerisureSession {
         } catch (ExecutionException | InterruptedException | TimeoutException | JsonSyntaxException
                 | PostToAPIException e) {
             logger.warn("Failed to send a POST to the API {}", e.getMessage());
+            return false;
         }
+        installationsLoaded = true;
         return true;
+    }
+
+    /**
+     * @return the installations, or null if the API answered with an error instead of the account
+     */
+    static @Nullable List<Owainstallation> getOwaInstallations(@Nullable VerisureInstallationsDTO installations) {
+        // Gson sets the fields to null when they are null in the response
+        VerisureInstallationsDTO.@Nullable Data data = installations == null ? null : installations.getData();
+        VerisureInstallationsDTO.@Nullable Account account = data == null ? null : data.getAccount();
+        return account == null ? null : account.getOwainstallations();
     }
 
     private synchronized boolean logIn() {
@@ -765,10 +790,10 @@ public class VerisureSession {
                 // Step 2: Call /auth/login to get tokens, a trusted device is not asked for a verification code
                 addTrustCookie(store);
                 String url = AUTH_LOGIN;
-                lastResponseBody = "";
-                int httpStatusCode = postVerisureAPI(url, "empty");
+                ApiResponse loginResponse = postVerisureAPIResponse(url, "empty", GraphQLErrors.IGNORE);
+                int httpStatusCode = loginResponse.status();
                 if (httpStatusCode == HttpStatus.OK_200
-                        && !getString(parseObject(lastResponseBody), STEP_UP_TOKEN).isEmpty()) {
+                        && !getString(parseObject(loginResponse.body()), STEP_UP_TOKEN).isEmpty()) {
                     requestMfaCode();
                     return false;
                 }
@@ -932,10 +957,8 @@ public class VerisureSession {
             return;
         }
         for (String apiServer : APISERVERLIST) {
-            URI uri = new URI(apiServer);
-            if (store.match(uri).stream().noneMatch(cookie -> name.equals(cookie.getName()))) {
-                store.add(uri, HttpCookie.build(name, value).path("/").build());
-            }
+            // Replaces a cookie with an older value
+            store.add(new URI(apiServer), HttpCookie.build(name, value).path("/").build());
         }
     }
 
